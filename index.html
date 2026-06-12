@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meeting → Action Items</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      color: #1a1a2e;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1e1b4b;
+      color: white;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .header-left h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.2px; }
+    .header-left p  { font-size: 12px; color: #a5b4fc; margin-top: 2px; }
+
+    .key-wrap { display: flex; align-items: center; gap: 8px; }
+    .key-wrap label { font-size: 12px; color: #a5b4fc; white-space: nowrap; }
+    .key-wrap input {
+      background: #312e81;
+      border: 1px solid #4338ca;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-family: monospace;
+      width: 270px;
+      outline: none;
+    }
+    .key-wrap input::placeholder { color: #6366f1; }
+    .key-wrap input:focus { border-color: #818cf8; }
+
+    /* ── Main grid ── */
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      padding: 20px;
+      max-width: 1400px;
+      margin: 0 auto;
+      height: calc(100vh - 62px);
+    }
+
+    .panel {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07), 0 4px 16px rgba(0,0,0,0.04);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid #f1f1f3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .panel-header h2 { font-size: 13px; font-weight: 600; color: #374151; }
+    .badge {
+      font-size: 11px;
+      background: #f3f4f6;
+      color: #6b7280;
+      padding: 2px 9px;
+      border-radius: 20px;
+    }
+
+    .panel-body {
+      flex: 1;
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    textarea {
+      flex: 1;
+      border: none;
+      outline: none;
+      resize: none;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #374151;
+      font-family: inherit;
+    }
+    textarea::placeholder { color: #c4c9d4; }
+
+    .panel-footer {
+      padding: 11px 20px;
+      border-top: 1px solid #f1f1f3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .char-count { font-size: 12px; color: #9ca3af; }
+    .hint       { font-size: 11px; color: #c4c9d4; }
+
+    .btn-run {
+      background: #6366f1;
+      color: white;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .btn-run:hover:not(:disabled) { background: #4f46e5; }
+    .btn-run:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* ── Empty state ── */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #d1d5db;
+    }
+    .empty-state svg { opacity: 0.5; }
+    .empty-state p { font-size: 13px; }
+
+    /* ── Loading ── */
+    .loading-state {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      color: #9ca3af;
+    }
+    .loading-state.on { display: flex; }
+    .spinner {
+      width: 30px; height: 30px;
+      border: 3px solid #e5e7eb;
+      border-top-color: #6366f1;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-state p { font-size: 13px; }
+
+    /* ── Error ── */
+    .error-box {
+      display: none;
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 11px 15px;
+      font-size: 13px;
+      color: #991b1b;
+      margin-bottom: 14px;
+      flex-shrink: 0;
+    }
+    .error-box.on { display: block; }
+
+    /* ── Results ── */
+    .results { display: none; flex-direction: column; gap: 20px; }
+    .results.on { display: flex; }
+
+    .summary-box {
+      background: #f5f3ff;
+      border-left: 3px solid #6366f1;
+      border-radius: 0 8px 8px 0;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #4c4a6b;
+      line-height: 1.55;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #9ca3af;
+      margin-bottom: 8px;
+    }
+
+    .action-list { display: flex; flex-direction: column; gap: 7px; }
+
+    .action-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: #fafafa;
+      border: 1px solid #f0f0f3;
+      border-radius: 8px;
+    }
+    .action-item input[type=checkbox] {
+      margin-top: 2px;
+      accent-color: #6366f1;
+      width: 14px; height: 14px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .task-text {
+      font-size: 13px;
+      color: #374151;
+      line-height: 1.4;
+      cursor: pointer;
+      display: block;
+    }
+    .task-text.done { text-decoration: line-through; color: #9ca3af; }
+    .task-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 20px;
+    }
+    .tag-who  { background: #ede9fe; color: #6d28d9; }
+    .tag-due  { background: #fef3c7; color: #92400e; }
+    .tag-high { background: #fee2e2; color: #991b1b; }
+    .tag-med  { background: #fff7ed; color: #c2410c; }
+    .tag-low  { background: #dcfce7; color: #166534; }
+
+    /* ── Email cards ── */
+    .email-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .email-card {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .email-head {
+      padding: 9px 14px;
+      background: #f9fafb;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .email-to      { font-size: 13px; font-weight: 500; color: #374151; }
+    .email-subject { font-size: 12px; color: #6b7280; margin-top: 1px; }
+
+    .btn-copy {
+      background: white;
+      border: 1px solid #d1d5db;
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: #6b7280;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-copy:hover { background: #f3f4f6; color: #374151; }
+    .btn-copy.ok { background: #dcfce7; border-color: #86efac; color: #166534; }
+
+    .email-body {
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: #374151;
+      white-space: pre-wrap;
+      font-family: inherit;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 800px) {
+      main { grid-template-columns: 1fr; height: auto; }
+      header { flex-direction: column; align-items: flex-start; }
+      .key-wrap input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>Meeting → Action Items</h1>
+    <p>Paste notes, get tasks and follow-up emails instantly</p>
+  </div>
+  <div class="key-wrap">
+    <label for="apiKey">Anthropic API key</label>
+    <input type="password" id="apiKey" placeholder="sk-ant-…" autocomplete="off">
+  </div>
+</header>
+
+<main>
+  <!-- Left: input -->
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Meeting Notes</h2>
+      <span class="badge" id="dateBadge"></span>
+    </div>
+    <div class="panel-body">
+      <textarea id="notes" placeholder="Paste your meeting notes here…
+
+Example:
+Q2 Planning · June 12
+Attendees: Sarah (PM), Dev (Eng), Jordan (Design)
+
+- Sarah to finalize roadmap doc by EOW
+- Dev will set up staging env before Thursday
+- Jordan: share new mockups with team tomorrow
+- Need to schedule stakeholder follow-up next week (Sarah)
+- All: review metrics dashboard before next standup"></textarea>
+    </div>
+    <div class="panel-footer">
+      <span class="char-count" id="charCount">0 characters</span>
+      <div style="display:flex;align-items:center;gap:12px">
+        <span class="hint">⌘↵ to run</span>
+        <button class="btn-run" id="runBtn" onclick="run()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
+          Process Notes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: results -->
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Results</h2>
+      <span class="badge" id="resultBadge" style="visibility:hidden"></span>
+    </div>
+    <div class="panel-body" id="resultPane">
+
+      <div class="error-box" id="errBox"></div>
+
+      <div class="empty-state" id="emptyState">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/>
+        </svg>
+        <p>Results will appear here</p>
+      </div>
+
+      <div class="loading-state" id="loadingState">
+        <div class="spinner"></div>
+        <p>Extracting action items…</p>
+      </div>
+
+      <div class="results" id="results">
+        <div class="summary-box" id="summary"></div>
+
+        <div>
+          <div class="section-label">Action Items</div>
+          <div class="action-list" id="actionList"></div>
+        </div>
+
+        <div>
+          <div class="section-label">Follow-up Emails</div>
+          <div class="email-list" id="emailList"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+
+  // Date badge
+  $('dateBadge').textContent = new Date().toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+
+  // Char count
+  $('notes').addEventListener('input', () => {
+    const n = $('notes').value.length;
+    $('charCount').textContent = n ? `${n.toLocaleString()} characters` : '0 characters';
+  });
+
+  // Persist key in session
+  const saved = sessionStorage.getItem('ak');
+  if (saved) $('apiKey').value = saved;
+  $('apiKey').addEventListener('change', () => {
+    if ($('apiKey').value) sessionStorage.setItem('ak', $('apiKey').value);
+  });
+
+  // Cmd/Ctrl+Enter shortcut
+  $('notes').addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') run();
+  });
+
+  function setView(view) {
+    $('emptyState').style.display   = view === 'empty'   ? 'flex'  : 'none';
+    $('loadingState').classList.toggle('on', view === 'loading');
+    $('results').classList.toggle('on', view === 'results');
+  }
+
+  function showErr(msg) { $('errBox').textContent = msg; $('errBox').classList.add('on'); }
+  function clearErr()   { $('errBox').classList.remove('on'); }
+
+  async function run() {
+    clearErr();
+    const key   = $('apiKey').value.trim();
+    const notes = $('notes').value.trim();
+
+    if (!key)         { showErr('Enter your Anthropic API key (top right).'); return; }
+    if (notes.length < 15) { showErr('Paste some meeting notes first.'); return; }
+
+    $('runBtn').disabled = true;
+    setView('loading');
+
+    const SYSTEM = `You are an expert meeting facilitator. Extract structured output from meeting notes.
+
+Return ONLY valid JSON — no markdown fences, no explanation:
+{
+  "summary": "1–2 sentence meeting summary",
+  "action_items": [
+    { "assignee": "Name", "task": "What to do", "due_date": "Date or null", "priority": "high|medium|low" }
+  ],
+  "emails": [
+    { "to": "Recipient name(s)", "subject": "Subject line", "body": "Full email body ready to send" }
+  ]
+}
+
+Rules:
+- Capture all explicit AND implied action items
+- Infer priority: urgent/ASAP → high; no cue → medium; nice-to-have → low
+- Write one email per distinct recipient or attendee group
+- Emails must be warm, professional, concise, and include the relevant action items
+- Sign off as "Meeting Organizer" if the sender is unknown`;
+
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 4096,
+          system: SYSTEM,
+          messages: [{ role: 'user', content: notes }]
+        })
+      });
+
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        throw new Error(e.error?.message || `API error ${res.status}`);
+      }
+
+      const data = await res.json();
+      let raw = data.content[0].text.trim();
+
+      // Strip markdown fences if model wrapped anyway
+      raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+
+      const parsed = JSON.parse(raw);
+      render(parsed);
+      sessionStorage.setItem('ak', key);
+
+    } catch (err) {
+      showErr(err.message || 'Something went wrong. Check your API key and try again.');
+      setView('empty');
+    } finally {
+      $('runBtn').disabled = false;
+    }
+  }
+
+  function render(d) {
+    // Summary
+    $('summary').textContent = d.summary || '';
+
+    // Action items
+    const al = $('actionList');
+    al.innerHTML = '';
+    (d.action_items || []).forEach((item, i) => {
+      const id = `t${i}`;
+      const div = document.createElement('div');
+      div.className = 'action-item';
+
+      const priClass = { high: 'tag-high', medium: 'tag-med', low: 'tag-low' }[item.priority] || 'tag-med';
+
+      div.innerHTML = `
+        <input type="checkbox" id="${id}">
+        <div style="flex:1">
+          <label class="task-text" for="${id}">${esc(item.task)}</label>
+          <div class="task-meta">
+            ${item.assignee ? `<span class="tag tag-who">${esc(item.assignee)}</span>` : ''}
+            ${item.due_date ? `<span class="tag tag-due">${esc(item.due_date)}</span>` : ''}
+            ${item.priority ? `<span class="tag ${priClass}">${item.priority}</span>` : ''}
+          </div>
+        </div>`;
+
+      div.querySelector('input').addEventListener('change', e => {
+        div.querySelector('label').classList.toggle('done', e.target.checked);
+      });
+
+      al.appendChild(div);
+    });
+
+    // Emails
+    const el = $('emailList');
+    el.innerHTML = '';
+    (d.emails || []).forEach(email => {
+      const card = document.createElement('div');
+      card.className = 'email-card';
+
+      const btn = document.createElement('button');
+      btn.className = 'btn-copy';
+      btn.textContent = 'Copy';
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(email.body).then(() => {
+          btn.textContent = 'Copied!';
+          btn.classList.add('ok');
+          setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('ok'); }, 2000);
+        });
+      });
+
+      const head = document.createElement('div');
+      head.className = 'email-head';
+      head.innerHTML = `
+        <div>
+          <div class="email-to">To: ${esc(email.to)}</div>
+          <div class="email-subject">Subject: ${esc(email.subject)}</div>
+        </div>`;
+      head.appendChild(btn);
+
+      const body = document.createElement('div');
+      body.className = 'email-body';
+      body.textContent = email.body;
+
+      card.appendChild(head);
+      card.appendChild(body);
+      el.appendChild(card);
+    });
+
+    // Badge
+    const tasks = (d.action_items || []).length;
+    const emails = (d.emails || []).length;
+    const badge = $('resultBadge');
+    badge.textContent = `${tasks} task${tasks !== 1 ? 's' : ''} · ${emails} email${emails !== 1 ? 's' : ''}`;
+    badge.style.visibility = 'visible';
+
+    setView('results');
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+</script>
+
+</body>
+</html>
